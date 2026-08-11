@@ -7,3 +7,6 @@ services:
     ports:
       - "8080:8080"
     restart: unless-stopped
+    # Must exceed the app's own graceful-shutdown budget (30s, see
+    # cmd/api/main.go) so in-flight webhook processing isn't killed early.
+    stop_grace_period: 35s
