@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"backend/internal/domain"
 	"backend/internal/ports"
 )
 
@@ -43,6 +44,24 @@ type tagsAddResponse struct {
 	} `json:"errors"`
 }
 
+const orderTagsQuery = `
+query getOrderTags($id: ID!) {
+	order(id: $id) {
+		tags
+	}
+}`
+
+type orderTagsResponse struct {
+	Data struct {
+		Order *struct {
+			Tags []string `json:"tags"`
+		} `json:"order"`
+	} `json:"data"`
+	Errors []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
+}
+
 // Client is a Shopify Admin GraphQL API client.
 type Client struct {
 	storeDomain string
@@ -61,11 +80,15 @@ func NewClient(storeDomain, accessToken string) *Client {
 
 var _ ports.EcomPlatformPort = (*Client)(nil)
 
+func orderGID(orderID int64) string {
+	return fmt.Sprintf("gid://shopify/Order/%d", orderID)
+}
+
 // AddOrderTag appends a tag (e.g. "COD-Confirmed") to a Shopify order via
 // the tagsAdd GraphQL mutation.
 func (c *Client) AddOrderTag(ctx context.Context, orderID int64, tag string) error {
 	url := fmt.Sprintf("https://%s/admin/api/%s/graphql.json", c.storeDomain, apiVersion)
-	gid := fmt.Sprintf("gid://shopify/Order/%d", orderID)
+	gid := orderGID(orderID)
 
 	payload := map[string]interface{}{
 		"query": tagsAddMutation,
@@ -116,4 +139,60 @@ func (c *Client) AddOrderTag(ctx context.Context, orderID int64, tag string) err
 	}
 
 	return nil
+}
+
+// GetOrderStatus derives an order's COD verification status from its
+// current Shopify tags, so callers can detect whether it has already been
+// confirmed or cancelled before applying a new decision.
+func (c *Client) GetOrderStatus(ctx context.Context, orderID int64) (domain.OrderStatus, error) {
+	url := fmt.Sprintf("https://%s/admin/api/%s/graphql.json", c.storeDomain, apiVersion)
+
+	payload := map[string]interface{}{
+		"query": orderTagsQuery,
+		"variables": map[string]interface{}{
+			"id": orderGID(orderID),
+		},
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("marshal graphql payload: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("build shopify request: %w", err)
+	}
+	req.Header.Set("X-Shopify-Access-Token", c.accessToken)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("call shopify api: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("read shopify response: %w", err)
+	}
+
+	if resp.StatusCode >= http.StatusBadRequest {
+		return "", fmt.Errorf("shopify api error: status %d, body %s", resp.StatusCode, respBody)
+	}
+
+	var gqlResp orderTagsResponse
+	if err := json.Unmarshal(respBody, &gqlResp); err != nil {
+		return "", fmt.Errorf("decode shopify response: %w", err)
+	}
+
+	if len(gqlResp.Errors) > 0 {
+		return "", fmt.Errorf("shopify graphql error: %s", gqlResp.Errors[0].Message)
+	}
+
+	if gqlResp.Data.Order == nil {
+		return "", domain.ErrOrderNotFound
+	}
+
+	return domain.StatusFromShopifyTags(gqlResp.Data.Order.Tags), nil
 }
