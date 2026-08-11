@@ -52,7 +52,9 @@ func (dto shopifyOrderWebhookDTO) toDomain() domain.Order {
 }
 
 // whatsAppEventDTO is the wire shape of a Meta WhatsApp Cloud API webhook
-// event.
+// event. Besides interactive button replies, Meta also posts to the same
+// webhook for message delivery status callbacks (sent/delivered/read),
+// which arrive under "statuses" rather than "messages".
 type whatsAppEventDTO struct {
 	Entry []struct {
 		Changes []struct {
@@ -67,6 +69,9 @@ type whatsAppEventDTO struct {
 						} `json:"button_reply"`
 					} `json:"interactive"`
 				} `json:"messages"`
+				Statuses []struct {
+					Status string `json:"status"`
+				} `json:"statuses"`
 			} `json:"value"`
 		} `json:"changes"`
 	} `json:"entry"`
@@ -90,4 +95,22 @@ func (dto whatsAppEventDTO) interactiveButtonReply() (actionID string, from stri
 	}
 
 	return msg.Interactive.ButtonReply.ID, msg.From, true
+}
+
+// ignoredReason describes why an event was not an interactive button
+// reply, for debug logging. Meta fires this webhook for delivery status
+// callbacks (sent/delivered/read) far more often than for actual replies.
+func (dto whatsAppEventDTO) ignoredReason() string {
+	if len(dto.Entry) == 0 || len(dto.Entry[0].Changes) == 0 {
+		return "empty payload"
+	}
+
+	value := dto.Entry[0].Changes[0].Value
+	if len(value.Statuses) > 0 {
+		return "message status callback: " + value.Statuses[0].Status
+	}
+	if len(value.Messages) > 0 && value.Messages[0].Type != "interactive" {
+		return "non-interactive message: " + value.Messages[0].Type
+	}
+	return "no messages or statuses in payload"
 }

@@ -5,7 +5,7 @@ package fiber
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 
 	"backend/internal/domain"
 	"backend/internal/ports"
@@ -17,14 +17,16 @@ import (
 // authenticate requests at the HTTP boundary.
 type Handler struct {
 	orderUseCase         ports.OrderUseCasePort
+	logger               *slog.Logger
 	shopifyWebhookSecret string
 	metaVerifyToken      string
 }
 
 // NewHandler constructs the Fiber HTTP adapter.
-func NewHandler(orderUseCase ports.OrderUseCasePort, shopifyWebhookSecret, metaVerifyToken string) *Handler {
+func NewHandler(orderUseCase ports.OrderUseCasePort, logger *slog.Logger, shopifyWebhookSecret, metaVerifyToken string) *Handler {
 	return &Handler{
 		orderUseCase:         orderUseCase,
+		logger:               logger,
 		shopifyWebhookSecret: shopifyWebhookSecret,
 		metaVerifyToken:      metaVerifyToken,
 	}
@@ -50,10 +52,12 @@ func (h *Handler) HandleShopifyOrderCreated(c *fiber.Ctx) error {
 
 	if err := h.orderUseCase.ProcessOrderCreated(c.Context(), order); err != nil {
 		if errors.Is(err, domain.ErrMissingCustomerPhone) {
-			log.Printf("⚠️ order %d has no usable customer phone number, skipping WhatsApp dispatch", order.ID)
+			h.logger.Warn("order has no usable customer phone number, skipping WhatsApp dispatch",
+				slog.Int64("order_id", order.ID))
 			return c.Status(fiber.StatusOK).SendString("WEBHOOK_RECEIVED")
 		}
-		log.Printf("❌ failed to process order %d: %v", order.ID, err)
+		h.logger.Error("failed to process order",
+			slog.Int64("order_id", order.ID), slog.Any("error", err))
 		return fiber.NewError(fiber.StatusBadGateway, "failed to dispatch whatsapp confirmation")
 	}
 
@@ -89,13 +93,15 @@ func (h *Handler) HandleWhatsAppEvent(c *fiber.Ctx) error {
 
 	actionID, from, ok := dto.interactiveButtonReply()
 	if !ok {
+		h.logger.Debug("ignored non-interactive whatsapp event", slog.String("reason", dto.ignoredReason()))
 		return c.Status(fiber.StatusOK).SendString(ack)
 	}
 
-	log.Printf("[BUTTON CLICKED] customer=%s action=%s", from, actionID)
+	h.logger.Info("button clicked", slog.String("customer_phone", from), slog.String("action_id", actionID))
 
 	if err := h.orderUseCase.HandleCustomerAction(c.Context(), actionID, from); err != nil {
-		log.Printf("❌ failed to handle customer action %q from %s: %v", actionID, from, err)
+		h.logger.Error("failed to handle customer action",
+			slog.String("action_id", actionID), slog.String("customer_phone", from), slog.Any("error", err))
 	}
 
 	return c.Status(fiber.StatusOK).SendString(ack)
