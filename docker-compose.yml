@@ -1,0 +1,9 @@
+services:
+  backend:
+    build:
+      context: ./apps/backend
+    env_file:
+      - ./apps/backend/.env
+    ports:
+      - "8080:8080"
+    restart: unless-stopped

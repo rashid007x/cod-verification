@@ -1,4 +1,4 @@
-package utils
+package fiber
 
 import (
 	"crypto/hmac"
@@ -6,8 +6,9 @@ import (
 	"encoding/base64"
 )
 
-// VerifyShopifyHMAC checks if incoming webhook really came from Shopify
-func VerifyShopifyHMAC(rawBody []byte, hmacHeader string, secret string) bool {
+// verifyShopifyHMAC checks the X-Shopify-Hmac-Sha256 header against the
+// HMAC-SHA256 of the raw request body, keyed by the webhook secret.
+func verifyShopifyHMAC(rawBody []byte, hmacHeader string, secret string) bool {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(rawBody)
 	expectedMAC := base64.StdEncoding.EncodeToString(mac.Sum(nil))

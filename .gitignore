@@ -1,15 +1,21 @@
 # Environment variables
 .env
 *.env
+!.env.example
 
-# Binaries
+# Go binaries
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
-main
-bin/
+apps/backend/bin/
+apps/backend/api
+
+# Node / Next.js (apps/web)
+apps/web/node_modules/
+apps/web/.next/
+apps/web/out/
 
 # IDE / OS specific
 .DS_Store
