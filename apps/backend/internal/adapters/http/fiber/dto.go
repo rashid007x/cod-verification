@@ -56,45 +56,61 @@ func (dto shopifyOrderWebhookDTO) toDomain() domain.Order {
 // webhook for message delivery status callbacks (sent/delivered/read),
 // which arrive under "statuses" rather than "messages".
 type whatsAppEventDTO struct {
-	Entry []struct {
-		Changes []struct {
-			Value struct {
-				Messages []struct {
-					From        string `json:"from"`
-					Type        string `json:"type"`
-					Interactive struct {
-						ButtonReply struct {
-							ID    string `json:"id"`
-							Title string `json:"title"`
-						} `json:"button_reply"`
-					} `json:"interactive"`
-				} `json:"messages"`
-				Statuses []struct {
-					Status string `json:"status"`
-				} `json:"statuses"`
-			} `json:"value"`
-		} `json:"changes"`
-	} `json:"entry"`
+	Entry []whatsAppEntry `json:"entry"`
 }
 
-// interactiveButtonReply extracts the sender phone and button reply ID from
-// the first interactive message in the event, if present.
-func (dto whatsAppEventDTO) interactiveButtonReply() (actionID string, from string, ok bool) {
+type whatsAppEntry struct {
+	Changes []whatsAppChange `json:"changes"`
+}
+
+type whatsAppChange struct {
+	Value whatsAppValue `json:"value"`
+}
+
+type whatsAppValue struct {
+	Messages []whatsAppMessage `json:"messages"`
+	Statuses []whatsAppStatus  `json:"statuses"`
+}
+
+type whatsAppMessage struct {
+	ID          string              `json:"id"`
+	From        string              `json:"from"`
+	Type        string              `json:"type"`
+	Interactive whatsAppInteractive `json:"interactive"`
+}
+
+type whatsAppInteractive struct {
+	ButtonReply whatsAppButtonReply `json:"button_reply"`
+}
+
+type whatsAppButtonReply struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+type whatsAppStatus struct {
+	Status string `json:"status"`
+}
+
+// interactiveButtonReply extracts the sender phone, button reply ID, and
+// WhatsApp message ID (for idempotency deduplication) from the first
+// interactive message in the event, if present.
+func (dto whatsAppEventDTO) interactiveButtonReply() (actionID, from, messageID string, ok bool) {
 	if len(dto.Entry) == 0 || len(dto.Entry[0].Changes) == 0 {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	messages := dto.Entry[0].Changes[0].Value.Messages
 	if len(messages) == 0 {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	msg := messages[0]
 	if msg.Type != "interactive" {
-		return "", "", false
+		return "", "", "", false
 	}
 
-	return msg.Interactive.ButtonReply.ID, msg.From, true
+	return msg.Interactive.ButtonReply.ID, msg.From, msg.ID, true
 }
 
 // ignoredReason describes why an event was not an interactive button

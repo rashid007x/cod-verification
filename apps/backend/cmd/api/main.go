@@ -56,13 +56,19 @@ func main() {
 	stop()
 	logger.Info("shutdown signal received, draining connections...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// The budget must cover both draining in-flight HTTP connections and
+	// waiting for background webhook processing (bounded by
+	// backgroundProcessTimeout in the fiber adapter), since a deploy
+	// platform's own stop grace period should be configured to exceed this.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	if err := app.ShutdownWithContext(shutdownCtx); err != nil {
 		logger.Error("graceful shutdown failed", slog.Any("error", err))
 		os.Exit(1)
 	}
+
+	handler.Shutdown(shutdownCtx)
 
 	logger.Info("server shut down cleanly")
 }

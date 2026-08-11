@@ -30,18 +30,29 @@ mutation addTags($id: ID!, $tags: [String!]!) {
 	}
 }`
 
+// graphQLError is Shopify's shape for a top-level GraphQL error (as
+// opposed to a mutation's userErrors, which indicate a rejected input
+// rather than a malformed request).
+type graphQLError struct {
+	Message string `json:"message"`
+}
+
+type graphQLErrors []graphQLError
+
+// userErrorMessage is a mutation-level userError, e.g. tagsAdd rejecting
+// an input.
+type userErrorMessage struct {
+	Field   []string `json:"field"`
+	Message string   `json:"message"`
+}
+
 type tagsAddResponse struct {
 	Data struct {
 		TagsAdd struct {
-			UserErrors []struct {
-				Field   []string `json:"field"`
-				Message string   `json:"message"`
-			} `json:"userErrors"`
+			UserErrors []userErrorMessage `json:"userErrors"`
 		} `json:"tagsAdd"`
 	} `json:"data"`
-	Errors []struct {
-		Message string `json:"message"`
-	} `json:"errors"`
+	Errors graphQLErrors `json:"errors"`
 }
 
 const orderTagsQuery = `
@@ -57,9 +68,7 @@ type orderTagsResponse struct {
 			Tags []string `json:"tags"`
 		} `json:"order"`
 	} `json:"data"`
-	Errors []struct {
-		Message string `json:"message"`
-	} `json:"errors"`
+	Errors graphQLErrors `json:"errors"`
 }
 
 // Client is a Shopify Admin GraphQL API client.
