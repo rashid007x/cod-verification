@@ -15,6 +15,12 @@ import (
 type Config struct {
 	Port string
 
+	// LogLevel is one of "debug", "info", "warn", "error" (default "info").
+	LogLevel string
+	// LogFormat is "json" (default, for log aggregation) or "text" (more
+	// readable for local development).
+	LogFormat string
+
 	ShopifyWebhookSecret    string
 	ShopifyStoreDomain      string
 	ShopifyAdminAccessToken string
@@ -33,6 +39,8 @@ func Load() (*Config, error) {
 
 	cfg := &Config{
 		Port:                    getEnv("PORT", "8080"),
+		LogLevel:                getEnv("LOG_LEVEL", "info"),
+		LogFormat:               getEnv("LOG_FORMAT", "json"),
 		ShopifyWebhookSecret:    getEnv("SHOPIFY_WEBHOOK_SECRET", ""),
 		ShopifyStoreDomain:      getEnv("SHOPIFY_STORE_DOMAIN", ""),
 		ShopifyAdminAccessToken: getEnv("SHOPIFY_ADMIN_ACCESS_TOKEN", ""),
