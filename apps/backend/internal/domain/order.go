@@ -22,6 +22,22 @@ func (s OrderStatus) ShopifyTag() string {
 	}
 }
 
+// StatusFromShopifyTags derives an order's verification status from its
+// current Shopify tags. It is the inverse of ShopifyTag, used to detect
+// whether an order has already been confirmed or cancelled before applying
+// a new customer decision.
+func StatusFromShopifyTags(tags []string) OrderStatus {
+	for _, tag := range tags {
+		switch tag {
+		case StatusConfirmed.ShopifyTag():
+			return StatusConfirmed
+		case StatusCancelled.ShopifyTag():
+			return StatusCancelled
+		}
+	}
+	return StatusPending
+}
+
 // Customer is the recipient of order verification messages.
 type Customer struct {
 	Phone string

@@ -12,6 +12,7 @@ import (
 // e-commerce platform (e.g. Shopify). Adapters implement this interface.
 type EcomPlatformPort interface {
 	AddOrderTag(ctx context.Context, orderID int64, tag string) error
+	GetOrderStatus(ctx context.Context, orderID int64) (domain.OrderStatus, error)
 }
 
 // MessagingServicePort is the outbound contract for customer-facing
