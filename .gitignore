@@ -1,0 +1,17 @@
+# Environment variables
+.env
+*.env
+
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+main
+bin/
+
+# IDE / OS specific
+.DS_Store
+.idea/
+.vscode/
